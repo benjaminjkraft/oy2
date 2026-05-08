@@ -94,6 +94,7 @@ export type FriendProfileRow = {
 	last_oy_created_at: number | null;
 	last_oy_from_user_id: number | null;
 	streak_start_date: number | null;
+	median_reply_secs: number | string | null;
 };
 
 export type BlockedUserRow = {

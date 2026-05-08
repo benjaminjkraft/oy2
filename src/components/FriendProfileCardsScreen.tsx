@@ -8,7 +8,7 @@ import {
 	Show,
 } from "solid-js";
 import type { FriendProfile, SelfProfile } from "../types";
-import { formatTime } from "../utils";
+import { formatDuration, formatTime } from "../utils";
 import "./ButtonStyles.css";
 import "./FriendProfileCardsScreen.css";
 
@@ -379,6 +379,14 @@ export function FriendProfileCardsScreen(props: FriendProfileCardsScreenProps) {
 									<li class="friend-metric">
 										<span>Lifetime Oys Received</span>
 										<strong>{profile.lifetimeOysReceived}</strong>
+									</li>
+									<li class="friend-metric">
+										<span>Median Reply Time</span>
+										<strong>
+											{profile.medianReplySeconds === null
+												? "—"
+												: formatDuration(profile.medianReplySeconds)}
+										</strong>
 									</li>
 								</ul>
 

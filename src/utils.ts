@@ -36,6 +36,14 @@ export function formatTime(timestamp: number) {
 	return `${Math.floor(diff / 86400)}d ago`;
 }
 
+export function formatDuration(seconds: number) {
+	const s = Math.max(0, Math.round(seconds));
+	if (s < 60) return `${s}s`;
+	if (s < 3600) return `${Math.round(s / 60)}m`;
+	if (s < 86400) return `${Math.round(s / 3600)}h`;
+	return `${Math.round(s / 86400)}d`;
+}
+
 export function onAppVisible(callback: () => void) {
 	const handleVisibility = () => {
 		if (document.visibilityState === "visible") {

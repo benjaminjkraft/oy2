@@ -34,6 +34,7 @@ export type FriendProfile = {
 	lastOyType: string | null;
 	lastOyCreatedAt: number | null;
 	lastOyFromUserId: number | null;
+	medianReplySeconds: number | null;
 	streak: number;
 };
 

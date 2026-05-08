@@ -185,6 +185,49 @@ export function registerFriendRoutes(app: App) {
 		const [profilesResult, selfResult] = await Promise.all([
 			c.get("db").query<FriendProfileRow>(
 				`
+				WITH user_oys AS (
+					SELECT
+						o.id,
+						o.created_at,
+						CASE WHEN o.from_user_id = $1 THEN o.to_user_id ELSE o.from_user_id END AS friend_id,
+						(o.from_user_id = $1) AS i_sent
+					FROM oys o
+					WHERE o.from_user_id = $1 OR o.to_user_id = $1
+				),
+				oys_marked AS (
+					SELECT
+						id, created_at, friend_id, i_sent,
+						LAG(i_sent) OVER w AS prev_i_sent,
+						CASE
+							WHEN i_sent
+								AND COALESCE(LAG(i_sent) OVER w, false) = false
+							THEN created_at
+						END AS i_run_start_at
+					FROM user_oys
+					WINDOW w AS (PARTITION BY friend_id ORDER BY created_at, id)
+				),
+				oys_with_recent_start AS (
+					SELECT
+						friend_id, created_at, i_sent, prev_i_sent,
+						MAX(i_run_start_at) OVER (
+							PARTITION BY friend_id
+							ORDER BY created_at, id
+							ROWS UNBOUNDED PRECEDING
+						) AS recent_i_start
+					FROM oys_marked
+				),
+				friend_reply_samples AS (
+					SELECT friend_id, (created_at - recent_i_start)::DOUBLE PRECISION AS reply_secs
+					FROM oys_with_recent_start
+					WHERE i_sent = false AND prev_i_sent = true AND recent_i_start IS NOT NULL
+				),
+				friend_medians AS (
+					SELECT
+						friend_id,
+						ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY reply_secs))::BIGINT AS median_reply_secs
+					FROM friend_reply_samples
+					GROUP BY friend_id
+				)
 				SELECT
 					u.id,
 					u.username,
@@ -207,11 +250,14 @@ export function registerFriendRoutes(app: App) {
 					loi.last_oy_type,
 					loi.last_oy_created_at,
 					loi.last_oy_from_user_id,
-					loi.streak_start_date
+					loi.streak_start_date,
+					fm.median_reply_secs
 				FROM friendships f
 				INNER JOIN users u ON u.id = f.friend_id
 				LEFT JOIN last_oy_info loi
 					ON loi.user_id = f.user_id AND loi.friend_id = f.friend_id
+				LEFT JOIN friend_medians fm
+					ON fm.friend_id = u.id
 				LEFT JOIN user_blocks b1
 					ON b1.blocker_user_id = f.user_id AND b1.blocked_user_id = f.friend_id
 				LEFT JOIN user_blocks b2
@@ -275,6 +321,11 @@ export function registerFriendRoutes(app: App) {
 				lastOyType: row.last_oy_type,
 				lastOyCreatedAt: row.last_oy_created_at,
 				lastOyFromUserId: row.last_oy_from_user_id,
+				medianReplySeconds:
+					row.median_reply_secs === null ||
+					row.median_reply_secs === undefined
+						? null
+						: Number(row.median_reply_secs),
 				streak: computeStreakLength({
 					lastOyCreatedAt: row.last_oy_created_at,
 					streakStartDate: row.streak_start_date,
